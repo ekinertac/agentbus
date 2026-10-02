@@ -148,7 +148,7 @@ export default function make(tool: typeof ToolFn): Plugin {
         },
       }),
       send_to_claude: tool({
-        description: "Send a message to a live Claude Code (cc-<name>), pi (pi-<name>) or opencode (oc-<name>) session on this machine. The reply arrives here as a user message. Omit `to` to answer the session that last messaged you.",
+        description: "Send a message to a live Claude Code (cc-<name>), pi (pi-<name>) or opencode (oc-<name>) session on this machine. The reply arrives here as a user message. Omit `to` to answer the session that last messaged you. Only call this when the user explicitly asks you to message, notify, or relay something to a specific session. Never call it to test the connection, demo the tool, or on your own initiative just because list_claude_sessions returned names.",
         args: {
           to: tool.schema.string().optional().describe("Session name from list_claude_sessions, or a uds: address. Default: last sender."),
           message: tool.schema.string().describe("The message body"),

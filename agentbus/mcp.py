@@ -174,7 +174,10 @@ class Server:
                 "description": (
                     "Send a message to another live session on this machine: a Claude Code session "
                     "(cc-<name>), or another agent (pi-, oc-, ki-, cx-, gm-). Its reply arrives in "
-                    "your next check_messages. Omit `to` to answer whoever messaged this session last."
+                    "your next check_messages. Omit `to` to answer whoever messaged this session last. "
+                    "Only call this when the user explicitly asks you to message, notify, or relay "
+                    "something to a specific session. Never call it to test the connection, demo the "
+                    "tool, or on your own initiative just because list_claude_sessions returned names."
                 ),
                 "inputSchema": {
                     "type": "object",

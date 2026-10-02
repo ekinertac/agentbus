@@ -152,7 +152,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "send_to_claude",
     label: "Message a Claude session",
-    description: "Send a message to a live Claude Code (or pi) session on this machine by name. The reply arrives here as a user message. Omit `to` to answer the session that last messaged you.",
+    description: "Send a message to a live Claude Code (or pi) session on this machine by name. The reply arrives here as a user message. Omit `to` to answer the session that last messaged you. Only call this when the user explicitly asks you to message, notify, or relay something to a specific session. Never call it to test the connection, demo the tool, or on your own initiative just because list_claude_sessions returned names.",
     promptSnippet: "send_to_claude: message another Claude Code / pi session by name; replies come back as user messages",
     parameters: Type.Object({
       to: Type.Optional(Type.String({ description: "Session name from list_claude_sessions: cc-<name> for Claude Code sessions, pi-<name> for pi sessions, or a uds: address. Default: last sender." })),

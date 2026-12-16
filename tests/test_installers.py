@@ -115,6 +115,15 @@ class TestExistingConfig(InstallerCase):
         self.assertEqual(codex.config_path.read_text().count("[mcp_servers.agentbus]"), 1)
         self.assertNotIn("/old/python", codex.config_path.read_text())
 
+    def test_codex_upgrades_a_block_from_before_required_was_written(self):
+        codex = installers.by_name("codex", self.home)
+        codex.install()
+        codex.config_path.write_text(codex.config_path.read_text().replace("required = true\n", ""))
+        self.assertTrue(codex.install().changed)
+        text = codex.config_path.read_text()
+        self.assertEqual(text.count("required = true"), 1)
+        self.assertEqual(text.count("[mcp_servers.agentbus]"), 1)
+
 
 class TestKiroAgent(InstallerCase):
     def test_writes_an_agent_that_tells_the_model_to_pull_messages(self):

@@ -285,7 +285,13 @@ class Crush(JsonMcpClient):
 
 
 class Codex(Client):
-    """Codex keeps its config in TOML, which the stdlib cannot write, so the block is managed by text."""
+    """
+    Codex keeps its config in TOML, which the stdlib cannot write, so the block is managed by text.
+
+    `required = true` is what puts a session on the bus when it opens. Found only by watching a
+    live 0.178.0: its shared daemon starts a stdio MCP server lazily, on the first call to one of
+    its tools, so without this no peer could see or message a session that had not used agentbus.
+    """
 
     name = "codex"
     label = "Codex CLI"
@@ -313,6 +319,7 @@ class Codex(Client):
             f"command = {json.dumps(spec['command'])}\n"
             f"args = [{args}]\n"
             f"env = {{ {env} }}\n"
+            f"required = true\n"
         )
 
     def installed(self) -> bool:

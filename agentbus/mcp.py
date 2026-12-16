@@ -12,6 +12,9 @@ so inbound messages go to the spool and reach the model either through a host ho
 (`agentbus drain`) or when it calls check_messages. That is the one behavioural difference from a
 native adapter, and it is why the tool description tells the model to check.
 
+Codex is the exception: once its first tool call has told us its thread id, messages are pushed
+with `codex queue` (codex.py) and the spool is only the fallback.
+
 MCP is hand-rolled because the surface a host actually uses is three methods over
 newline-delimited JSON-RPC, and a dependency would defeat running on the python that is already
 installed. stdout is the RPC channel, so every diagnostic goes to stderr.
@@ -19,7 +22,8 @@ installed. stdout is the RPC channel, so every diagnostic goes to stderr.
 The host identifies itself in `initialize`, which is what picks the name prefix, so registration
 waits for that first call rather than happening at import.
 
-Related: protocol.py (wire), spool.py (inbox), cli.py (`agentbus mcp` and `agentbus drain`).
+Related: protocol.py (wire), spool.py (inbox), codex.py (push delivery), cli.py (`agentbus mcp`
+and `agentbus drain`).
 """
 from __future__ import annotations
 
@@ -32,6 +36,7 @@ import sys
 import threading
 from typing import Callable, Dict, List, Optional
 
+from . import codex
 from . import protocol as p
 from . import spool
 
@@ -104,6 +109,11 @@ class Server:
         self.entry: Optional[dict] = None
         self.last_from: Optional[str] = None
         self._lock = threading.Lock()
+        self.prefix = DEFAULT_PREFIX
+        self.codex_thread: Optional[str] = None
+        # Held across "is the thread known? push, else spool", so a message arriving while the
+        # thread id is being learned cannot land in a spool that was just flushed.
+        self._delivery = threading.Lock()
 
     # ------------------------------------------------------------------ bus membership
 
@@ -126,7 +136,7 @@ class Server:
             if self.listener is not None:
                 return
             _reap_stale_agentbus_entries()
-            prefix = HOST_PREFIXES.get(host.lower(), DEFAULT_PREFIX)
+            prefix = self.prefix = HOST_PREFIXES.get(host.lower(), DEFAULT_PREFIX)
             token = p.new_token()
             self.listener = p.listen(self.sock, token, self.on_message, log)
             p.write_key(self.pid, self.sock, token)
@@ -153,12 +163,39 @@ class Server:
 
     def on_message(self, message: dict) -> None:
         self.last_from = message.get("from")
-        spool.append(self.pid, {
-            "from": message.get("from"),
-            "fromName": message.get("fromName"),
-            "body": message.get("body", ""),
-        })
-        log(f"message from {message.get('fromName') or message.get('from') or '?'} spooled")
+        with self._delivery:
+            self._deliver({
+                "from": message.get("from"),
+                "fromName": message.get("fromName"),
+                "body": message.get("body", ""),
+            })
+
+    def _deliver(self, record: dict) -> None:
+        """Push or spool, never both, or the model would see the message twice. Needs _delivery."""
+        who = record.get("fromName") or record.get("from") or "?"
+        if self.codex_thread is not None:
+            error = codex.queue(self.codex_thread, spool.render(record))
+            if error is None:
+                log(f"message from {who} queued on codex thread {self.codex_thread}")
+                return
+            log(f"codex queue failed, spooling instead: {error}")
+        spool.append(self.pid, record)
+        log(f"message from {who} spooled")
+
+    def learn_codex_thread(self, params: dict) -> None:
+        """Called on every tools/call, because the host may move this server to another thread."""
+        if self.prefix != "cx-":
+            return
+        thread = codex.thread_id(params)
+        if thread is None or thread == self.codex_thread:
+            return
+        with self._delivery:
+            self.codex_thread = thread
+            # Whatever arrived before the first call is still waiting. check_messages is about to
+            # return it anyway; after any other call nothing would.
+            if params.get("name") != "check_messages":
+                for record in spool.drain(self.pid):
+                    self._deliver(record)
 
     # ------------------------------------------------------------------ tools
 
@@ -260,7 +297,11 @@ class Server:
                 msg_id = p.send_user(target["sock"], self.sock, self.entry["name"], body)
             except OSError as e:
                 return text(f"Send to {target['name']} failed: {e}", True)
-            return text(f"Sent to {target['name']} (msg {msg_id}). Its reply arrives in your next check_messages.")
+            arrival = (
+                "Its reply starts a new turn here by itself; end your turn instead of polling for it."
+                if self.codex_thread is not None else "Its reply arrives in your next check_messages."
+            )
+            return text(f"Sent to {target['name']} (msg {msg_id}). {arrival}")
 
         return text(f"Unknown tool: {name}", True)
 
@@ -290,6 +331,7 @@ class Server:
             return {"jsonrpc": "2.0", "id": message["id"], "result": {"tools": self.tools()}}
         if method == "tools/call":
             params = message.get("params") or {}
+            self.learn_codex_thread(params)
             return {
                 "jsonrpc": "2.0", "id": message["id"],
                 "result": self.call(params.get("name", ""), params.get("arguments") or {}),

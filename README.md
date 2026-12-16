@@ -132,6 +132,11 @@ turn. Messages to those hosts are spooled and either surfaced automatically by a
 [kirodotdev/Kiro#11620](https://github.com/kirodotdev/Kiro/issues/11620)) or pulled by the model
 calling `check_messages`, which every MCP-based client is told to do at the top of its turn.
 
+Codex sits in between. Messages are pushed with its own `codex queue` command: an idle session
+starts a turn right away, a busy one takes the message when its current turn ends. `agentbus` learns
+which session to push to from the first agentbus tool call Codex makes, so until then, or on a Codex
+too old to have `queue`, messages are spooled as above.
+
 ## Security
 
 This is a local IPC channel with the same trust boundary as anything else running as your user:
@@ -142,6 +147,10 @@ anything else that agent reads. Treat a peer session the way you'd treat any oth
 source, don't wire up a peer you wouldn't want steering your other sessions, and don't build
 anything on top of this that turns a received message into an action without a human somewhere in
 the loop for anything destructive.
+
+In Codex a pushed message arrives as a user turn, labelled `[Message from <name>]`, so it starts work
+with nobody at the keyboard and carries the weight of something you typed. Codex's own approval and
+sandbox settings still apply to whatever it does next.
 
 ## Zero dependencies, on purpose
 

@@ -324,7 +324,7 @@ class Server:
                 "result": {
                     "protocolVersion": requested if isinstance(requested, str) else PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "agentbus", "version": "0.1.0"},
+                    "serverInfo": {"name": "agentbus", "version": "0.2.0"},
                 },
             }
         if method == "tools/list":
